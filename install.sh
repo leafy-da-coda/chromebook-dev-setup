@@ -7,7 +7,7 @@ if [ "$OS_TYPE" = "Darwin" ]; then
   echo "Detected macOS..."
   if ! command -v brew >/dev/null 2>&1; then
     echo "Installing Homebrew..."
-    /bin/bash -c "$(curl -fsSL https://githubusercontent.com)"
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
     eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv 2>/dev/null)"
   fi
   brew install git curl python3 node
@@ -17,7 +17,7 @@ else
   echo "Detected Linux / Chromebook / WSL2..."
   sudo apt-get update -y && sudo apt-get install -y git curl python3 ca-certificates gnupg
   if ! command -v node >/dev/null 2>&1; then
-    curl -fsSL https://nodesource.com | sudo -E bash -
+    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
     sudo apt-get install -y nodejs
   fi
   if ! command -v wrangler >/dev/null 2>&1; then
