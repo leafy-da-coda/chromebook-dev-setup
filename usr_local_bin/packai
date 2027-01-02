@@ -4,21 +4,25 @@ OUT="$HOME/${FOLDER_NAME}-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
 tar -czf "$OUT" -C "$(dirname "$PWD")" "$FOLDER_NAME"
 echo "✅ Saved local snapshot: $OUT"
 
-# Only admins push overall linuxTools system updates to GitHub
 if id -nG "$USER" 2>/dev/null | grep -qwE "sudo|root" || [ "$LINUX_AI_ADMIN" = "true" ]; then
+    export GIT_TERMINAL_PROMPT=0
     SYNC_DIR="$HOME/.linuxtools-git-sync"
     GH_USER="${GH_USER:-leafy-da-coda}"
+    GH_HOST="github.com"
     GH_TOKEN=$(python3 -c 'import json,os; p=os.path.expanduser("~/.linux_ai_session.json"); print(json.load(open(p)).get("bot",{}).get("gh_token","")) if os.path.exists(p) else ""' 2>/dev/null)
 
     if [ -n "$GH_TOKEN" ]; then
-        REPO_URL="https://${GH_USER}:${GH_TOKEN}@https://github.com{GH_USER}/chromebook-dev-setup.git"
+        REPO_URL="https://${GH_USER}:${GH_TOKEN}@${GH_HOST}/${GH_USER}/chromebook-dev-setup.git"
     else
-        REPO_URL="https://github.com{GH_USER}/chromebook-dev-setup.git"
+        REPO_URL="https://${GH_HOST}/${GH_USER}/chromebook-dev-setup.git"
     fi
 
     if [ ! -d "$SYNC_DIR/.git" ]; then
         rm -rf "$SYNC_DIR"
-        git clone "$REPO_URL" "$SYNC_DIR" >/dev/null 2>&1 || mkdir -p "$SYNC_DIR" && git -C "$SYNC_DIR" init -b main >/dev/null 2>&1
+        if ! git clone "$REPO_URL" "$SYNC_DIR" >/dev/null 2>&1; then
+            mkdir -p "$SYNC_DIR"
+            git -C "$SYNC_DIR" init -b main >/dev/null 2>&1
+        fi
         git -C "$SYNC_DIR" remote remove origin 2>/dev/null || true
         git -C "$SYNC_DIR" remote add origin "$REPO_URL"
     else
@@ -28,31 +32,29 @@ if id -nG "$USER" 2>/dev/null | grep -qwE "sudo|root" || [ "$LINUX_AI_ADMIN" = "
 
     mkdir -p "$SYNC_DIR/usr_local_bin" "$SYNC_DIR/local_bin" "$SYNC_DIR/etc_ai_shared" "$SYNC_DIR/etc_profile_d"
 
-    # Copy global CLI tools
-    for f in cfurl packai devhelp; do
+    for f in cfurl packai devhelp linuxtools-autoupdate; do
         [ -f "/usr/local/bin/$f" ] && cp -f "/usr/local/bin/$f" "$SYNC_DIR/usr_local_bin/$f"
     done
 
-    # Copy user helper scripts (excluding any key/secret files)
     if [ -d "$HOME/.local/bin" ]; then
         rsync -a --delete --exclude='*key*' --exclude='*secret*' --exclude='*token*' "$HOME/.local/bin/" "$SYNC_DIR/local_bin/" 2>/dev/null || \
         cp -f "$HOME/.local/bin/"*.py "$HOME/.local/bin/"*.sh "$SYNC_DIR/local_bin/" 2>/dev/null || true
     fi
 
-    # Copy non-secret system prompt, rules, and security profile
     [ -f "/etc/ai-shared/.ai_sysprompt" ] && cp -f "/etc/ai-shared/.ai_sysprompt" "$SYNC_DIR/etc_ai_shared/.ai_sysprompt"
     [ -f "/etc/ai-shared/.ai_rules.md" ] && cp -f "/etc/ai-shared/.ai_rules.md" "$SYNC_DIR/etc_ai_shared/.ai_rules.md"
     [ -f "/etc/profile.d/ai-security.sh" ] && cp -f "/etc/profile.d/ai-security.sh" "$SYNC_DIR/etc_profile_d/ai-security.sh"
+    [ -f "/etc/profile.d/linuxtools-sync.sh" ] && cp -f "/etc/profile.d/linuxtools-sync.sh" "$SYNC_DIR/etc_profile_d/linuxtools-sync.sh"
 
     git -C "$SYNC_DIR" config user.name "${GH_USER}"
-    git -C "$SYNC_DIR" config user.email "${GH_USER}@https://github.com"
+    git -C "$SYNC_DIR" config user.email "${GH_USER}@users.noreply.${GH_HOST}"
     git -C "$SYNC_DIR" add -A
     if ! git -C "$SYNC_DIR" diff --cached --quiet; then
         git -C "$SYNC_DIR" commit -m "Sync linuxTools update ($(date '+%Y-%m-%d %H:%M'))" >/dev/null 2>&1
         if git -C "$SYNC_DIR" push -u origin main >/dev/null 2>&1; then
             echo "☁️  Pushed latest linuxTools code to GitHub (${GH_USER}/chromebook-dev-setup)!"
         else
-            echo "⚠️  GitHub push failed (check token or network)."
+            echo "⚠️  GitHub push failed (check token or repo permissions)."
         fi
     else
         echo "☁️  linuxTools GitHub repo is already up to date."

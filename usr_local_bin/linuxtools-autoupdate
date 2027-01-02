@@ -1,0 +1,20 @@
+#!/bin/bash
+export GIT_TERMINAL_PROMPT=0
+GH_USER="${GH_USER:-leafy-da-coda}"
+GH_HOST="github.com"
+CACHE_DIR="/tmp/linuxtools-pull-$$"
+
+if git clone --depth 1 "https://${GH_HOST}/${GH_USER}/chromebook-dev-setup.git" "$CACHE_DIR" >/dev/null 2>&1; then
+    if [ -d "$CACHE_DIR/local_bin" ]; then
+        mkdir -p "$HOME/.local/bin"
+        cp -f "$CACHE_DIR/local_bin/"* "$HOME/.local/bin/" 2>/dev/null || true
+        chmod +x "$HOME/.local/bin/"* 2>/dev/null || true
+    fi
+    if [ "$(id -u)" -eq 0 ]; then
+        [ -d "$CACHE_DIR/usr_local_bin" ] && cp -f "$CACHE_DIR/usr_local_bin/"* /usr/local/bin/ && chmod 755 /usr/local/bin/cfurl /usr/local/bin/packai /usr/local/bin/devhelp /usr/local/bin/linuxtools-autoupdate 2>/dev/null || true
+        [ -f "$CACHE_DIR/etc_ai_shared/.ai_sysprompt" ] && cp -f "$CACHE_DIR/etc_ai_shared/.ai_sysprompt" /etc/ai-shared/.ai_sysprompt
+        [ -f "$CACHE_DIR/etc_ai_shared/.ai_rules.md" ] && cp -f "$CACHE_DIR/etc_ai_shared/.ai_rules.md" /etc/ai-shared/.ai_rules.md
+        [ -f "$CACHE_DIR/etc_profile_d/ai-security.sh" ] && cp -f "$CACHE_DIR/etc_profile_d/ai-security.sh" /etc/profile.d/ai-security.sh
+    fi
+fi
+rm -rf "$CACHE_DIR"
