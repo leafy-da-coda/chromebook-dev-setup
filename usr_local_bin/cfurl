@@ -1,0 +1,100 @@
+#!/bin/bash
+CONFIG_FILE="$HOME/.cf_worker_url"
+PROJECT_DIR="$PWD"
+WRANGLER_FILE="$PROJECT_DIR/wrangler.toml"
+CLIENT_FILE="$PROJECT_DIR/client.py"
+
+if [ -z "$1" ]; then
+    echo "=== Cloudflare Deployment Config ==="
+    [ -f "$CONFIG_FILE" ] && echo "Saved URL:   $(cat "$CONFIG_FILE")" || echo "Saved URL:   (not set)"
+    echo "Current Dir: $PROJECT_DIR"
+    [ -f "$WRANGLER_FILE" ] && echo "Project:     $(grep '^name' "$WRANGLER_FILE" | sed -E 's/^name[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/')"
+    exit 0
+fi
+
+if [ ! -f "$WRANGLER_FILE" ] && [ ! -f "$PROJECT_DIR/worker.js" ]; then
+    echo "❌ Run cfurl from inside a project folder containing wrangler.toml or worker.js."
+    exit 1
+fi
+
+NEW_URL="${1%/}"
+[[ "$NEW_URL" != http* ]] && NEW_URL="https://$NEW_URL"
+PROJECT_NAME=$(echo "$NEW_URL" | sed -E 's|^https?://([^.]+)\..*|\1|')
+
+if [ -z "$PROJECT_NAME" ]; then
+    echo "❌ Could not parse project name from URL: $NEW_URL"
+    exit 1
+fi
+
+OLD_URL=""
+[ -f "$CONFIG_FILE" ] && OLD_URL=$(cat "$CONFIG_FILE")
+OLD_NAME=""
+[ -f "$WRANGLER_FILE" ] && OLD_NAME=$(grep '^name' "$WRANGLER_FILE" | sed -E 's/^name[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/')
+OLD_WRANGLER=""
+[ -f "$WRANGLER_FILE" ] && OLD_WRANGLER=$(cat "$WRANGLER_FILE")
+
+IS_PAGES=false
+[[ "$NEW_URL" == *".pages.dev"* ]] && IS_PAGES=true
+WAS_PAGES=false
+[[ "$OLD_URL" == *".pages.dev"* ]] && WAS_PAGES=true
+
+echo "$NEW_URL" > "$CONFIG_FILE"
+if grep -q "^export CF_WORKER_URL=" "$HOME/.bashrc" 2>/dev/null; then
+    sed -i "s|^export CF_WORKER_URL=.*|export CF_WORKER_URL=\"$NEW_URL\"|" "$HOME/.bashrc"
+else
+    echo "export CF_WORKER_URL=\"$NEW_URL\"" >> "$HOME/.bashrc"
+fi
+
+if [ -f "$CLIENT_FILE" ]; then
+    python3 -c '
+import sys, pathlib, re
+p = pathlib.Path(sys.argv[1])
+url = sys.argv[2]
+txt = p.read_text(encoding="utf-8")
+txt = re.sub(r"p\.add_argument\(\"--url\"[^\n]+", f"p.add_argument(\"--url\", default=\"{url}\", help=\"Your Cloudflare URL (default: {url})\")", txt)
+p.write_text(txt, encoding="utf-8")
+' "$CLIENT_FILE" "$NEW_URL"
+fi
+
+if [ "$IS_PAGES" = true ]; then
+    echo "🚀 Deploying $PROJECT_NAME to Cloudflare Pages..."
+    cp -f worker.js _worker.js
+    cat << TOML > "$WRANGLER_FILE"
+name = "$PROJECT_NAME"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "."
+TOML
+    npx wrangler pages project create "$PROJECT_NAME" --production-branch main 2>/dev/null || true
+    npx wrangler pages deploy . --project-name="$PROJECT_NAME" --branch=main --commit-dirty=true && DEPLOY_OK=true || DEPLOY_OK=false
+else
+    echo "🚀 Deploying $PROJECT_NAME to Cloudflare Workers..."
+    rm -f _worker.js
+    cat << TOML > "$WRANGLER_FILE"
+name = "$PROJECT_NAME"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = true
+TOML
+    npx wrangler deploy && DEPLOY_OK=true || DEPLOY_OK=false
+fi
+
+if [ "$DEPLOY_OK" = true ]; then
+    if [ -n "$OLD_NAME" ] && [ "$OLD_NAME" != "$PROJECT_NAME" -o "$WAS_PAGES" != "$IS_PAGES" ]; then
+        echo "🗑️ Cleaning up old deployment ($OLD_NAME)..."
+        if [ "$WAS_PAGES" = true ]; then
+            npx wrangler pages project delete "$OLD_NAME" -y 2>/dev/null || true
+        else
+            npx wrangler delete --name "$OLD_NAME" --force 2>/dev/null || true
+        fi
+    fi
+    echo "🎉 Live at: $NEW_URL"
+else
+    echo "❌ Deploy failed—rolling back wrangler.toml..."
+    [ -n "$OLD_URL" ] && echo "$OLD_URL" > "$CONFIG_FILE"
+    [ -n "$OLD_WRANGLER" ] && printf '%s\n' "$OLD_WRANGLER" > "$WRANGLER_FILE"
+    exit 1
+fi

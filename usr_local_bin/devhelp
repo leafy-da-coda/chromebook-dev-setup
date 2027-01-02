@@ -1,0 +1,54 @@
+#!/bin/bash
+cat << 'HELPEOF'
+====================================================================
+           LINUXTOOLS DEV CHEAT SHEET
+====================================================================
+
+1. CREATE (Build a brand-new site/game/worker with AI + Auto-Deploy)
+   create <repo-name> "Prompt" [model|auto] [public|private]
+   - Example: create retro-snake "Playable retro Snake game"
+   - Auto-generates PNG images in images/ when requested
+   - Models: gemini-2.5-flash -> gemini-3-flash-preview -> 2.5-pro
+             -> 2.5-flash-lite -> gemma-4 -> pollinations
+
+2. EDIT (Modify an existing repo with AI + Auto-Deploy)
+   edit <repo-name> "What to change" [model|auto] [public|private]
+   - Example: edit dig-bicker "Add a seed shop and fishing pond"
+   - Auto-clones from GitHub if the folder isn't on your machine yet
+
+3. DEPLOY (Push manual changes to GitHub + Cloudflare)
+   deploy <repo-name> [message] [public|private] [auto|worker|github]
+   - Example: deploy k-fiction "Updated chapters"
+   - Skips Worker creation if a .pages.dev site already exists
+   - Publishes new projects to https://<repo-name>.leafcities.workers.dev
+
+4. CFURL (Switch Worker/Pages URL, Auto-Deploy & Delete Old Deployment)
+   cfurl                                  -> View current URL & platform
+   cfurl https://workers.dev -> Deploy to Workers & clean old
+   cfurl https://pages.dev           -> Deploy to Pages & clean old
+
+5. UPDATE (Push changes to GitHub ONLY — ideal for existing .pages.dev sites)
+   update <repo-name> [message]
+   - Example: update k-fiction "Added chapter 4"
+   - Never creates a Cloudflare Worker
+
+6. SYNC & REPOS (Pull from GitHub or list active Pages/Workers URLs)
+   sync <repo-name>                       -> Download missing files from GitHub
+   python3 ~/.local/bin/auth_client.py repos -> List repos with live URLs
+
+7. PACKAI (Create a timestamped .tar.gz snapshot of the current folder)
+   packai                                 -> Saves ~/folder-backup-*.tar.gz
+
+8. SYSPROMPT & SECURITY (Admin-locked in /etc/ai-shared/)
+   sysprompt                              -> View current rules
+   sudo nano /etc/ai-shared/.ai_sysprompt -> Edit shared system prompt (admin)
+   sudo nano /etc/ai-shared/.groq_key     -> Edit shared user key (admin)
+
+9. DELETE / CLEANUP (Remove a Cloudflare Worker or Pages project)
+   wrangler delete <repo-name> --force
+   wrangler pages project delete <repo-name> -y
+
+--------------------------------------------------------------------
+TIP: Type 'devhelp' (or '<command> help') anytime to see this guide!
+====================================================================
+HELPEOF
