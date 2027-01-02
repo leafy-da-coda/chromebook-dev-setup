@@ -58,7 +58,7 @@ fi
 
 if [ "$IS_PAGES" = true ]; then
     echo "🚀 Deploying $PROJECT_NAME to Cloudflare Pages..."
-    cp -f worker.js _worker.js
+    if [ -f worker.js ] && { [ ! -f _worker.js ] || [ worker.js -nt _worker.js ]; }; then cp -f worker.js _worker.js; fi
     cat << TOML > "$WRANGLER_FILE"
 name = "$PROJECT_NAME"
 compatibility_date = "2025-01-01"
